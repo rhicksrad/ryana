@@ -1,12 +1,11 @@
-// Photo banner for signed-in pages. Photos live in the private "photos" storage bucket
-// and are shown through short-lived signed links, so they're never public.
-import { sb, q } from './client.js?v=20261129225125';
-import { h, toast } from './shell.js?v=20261129225125';
+// Photo banner for signed-in pages. Photos live in a private storage bucket and are only
+// served to signed-in members, so they're never public.
+import { api, q } from './client.js?v=20261129231807';
+import { h, toast } from './shell.js?v=20261129231807';
 
-const BUCKET = 'photos';
 const ROTATE_MS = 9000;
 const MAX_SIDE = 1600;
-const LINK_SECONDS = 6 * 60 * 60;
+const photoUrl = (name) => new URL(`../api/photos/${encodeURIComponent(name)}`, import.meta.url).pathname;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ICON_TRASH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
@@ -95,12 +94,7 @@ export function initPhotos(el, name) {
   }
 
   async function refresh(showPath) {
-    const files = await q(sb.storage.from(BUCKET).list('', { limit: 200, sortBy: { column: 'created_at', order: 'desc' } }));
-    const names = files.filter((f) => f.id).map((f) => f.name);
-    photos = names.length
-      ? (await q(sb.storage.from(BUCKET).createSignedUrls(names, LINK_SECONDS)))
-          .filter((s) => s.signedUrl).map((s) => ({ path: s.path, url: s.signedUrl }))
-      : [];
+    photos = (await q(api('photos'))).map((name) => ({ path: name, url: photoUrl(name) }));
     const at = photos.findIndex((p) => p.path === showPath);
     index = at >= 0 ? at : Math.floor(Math.random() * photos.length) || 0;
     render();
@@ -115,7 +109,7 @@ export function initPhotos(el, name) {
     try {
       for (const file of files) {
         const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-        await q(sb.storage.from(BUCKET).upload(path, await shrink(file), { contentType: 'image/jpeg' }));
+        await q(api(`photos/${path}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: await shrink(file) }));
         first ??= path;
       }
     } catch (err) {
@@ -131,7 +125,7 @@ export function initPhotos(el, name) {
     const photo = photos[index];
     if (!photo || !confirm('Remove this photo for both of you?')) return;
     try {
-      await q(sb.storage.from(BUCKET).remove([photo.path]));
+      await q(api(`photos/${encodeURIComponent(photo.path)}`, { method: 'DELETE' }));
     } catch (err) {
       toast(err.message);
     }

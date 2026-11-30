@@ -16,3 +16,7 @@ package-lock.json
 
 # Your photos, for uploading through the site. Never committed: the repo is public.
 photos/
+
+# Cloudflare local development (never committed: .dev.vars turns sign-in off locally)
+.dev.vars
+.wrangler/

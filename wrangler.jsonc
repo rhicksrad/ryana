@@ -1,6 +1,20 @@
-// Cloudflare hosting: serve the static site in docs/ as-is. Every push to main redeploys.
+// Cloudflare hosting. The static site in docs/ is served as-is; /api/* goes to the Worker in
+// worker/, which keeps the data in a D1 database and the photos in an R2 bucket.
+// Every push to main redeploys.
 {
   "name": "ryana",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-29",
-  "assets": { "directory": "./docs" }
+  // Lets the calendar sync fetch the PEVS Worker, which lives on the same Cloudflare account.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "ryana" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "ryana-photos" }],
+  "triggers": { "crons": ["7 * * * *"] },
+  "vars": {
+    // Cloudflare Access (Zero Trust): the team's sign-in domain and this application's audience tag.
+    // Until both are filled in, the API refuses every request.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
 }

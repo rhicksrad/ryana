@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'">
   <title>Calendar · Ryana</title>
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Ryana">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="assets/app.css?v=20261129225125">
+  <link rel="stylesheet" href="assets/app.css?v=20261129231807">
 </head>
 <body class="loading">
   <header class="topbar">
@@ -83,7 +83,6 @@
   <dialog id="dialog"><form id="dialog-form" novalidate></form></dialog>
   <div class="toast hidden" id="toast" role="status"></div>
 
-  <script src="assets/vendor/supabase.js"></script>
-  <script type="module" src="assets/calendar.js?v=20261129225125"></script>
+  <script type="module" src="assets/calendar.js?v=20261129231807"></script>
 </body>
 </html>

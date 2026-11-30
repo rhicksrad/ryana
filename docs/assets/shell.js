@@ -1,5 +1,5 @@
 // Shared helpers for signed-in pages: sign-in gate, header, DOM building, toasts, form dialog.
-import { sb, configured, q } from './client.js?v=20261129225125';
+import { sb, q, api, seen, signOut } from './client.js?v=20261129231807';
 
 const PROPS = new Set(['checked', 'value', 'disabled', 'selected', 'innerHTML']);
 
@@ -34,17 +34,30 @@ export function rowActions(label, onEdit, onDelete) {
 export const personClass = (members, email) =>
   `p${members.findIndex((m) => m.email === email?.toLowerCase()) + 1}`;
 
-/** Call onChange (debounced) whenever the other person changes one of these tables. */
+/**
+ * Call onChange whenever the other person changes one of these tables. The server keeps a
+ * counter per table; we check them every few seconds while the page is visible, and right
+ * away when you come back to it. Our own saves update `seen` and so don't trigger a reload.
+ */
 export function live(tables, onChange) {
-  let timer;
-  const channel = sb.channel(`live-${tables.join('-')}`);
-  for (const table of tables) {
-    channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-      clearTimeout(timer);
-      timer = setTimeout(onChange, 400);
-    });
+  let busy = false;
+  async function check() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const now = await api('changes');
+      if (now && !now.error) {
+        const changed = tables.some((t) => (now[t] ?? 0) !== (seen[t] ?? 0));
+        Object.assign(seen, now);
+        if (changed) await onChange();
+      }
+    } finally {
+      busy = false;
+    }
   }
-  channel.subscribe();
+  api('changes').then((now) => now && !now.error && Object.assign(seen, now));
+  setInterval(check, 5000);
+  document.addEventListener('visibilitychange', check);
 }
 
 let toastTimer;
@@ -62,20 +75,16 @@ export function toast(message) {
  * (alphabetical by name), and nameOf(email) gives a member's display name.
  */
 export async function initShell() {
-  const session = configured ? (await sb.auth.getSession()).data.session : null;
-  if (!session) {
-    location.replace('login.html');
-    return new Promise(() => {}); // stop the page while navigating away
+  const who = await api('me'); // sends the page to sign-in first if needed
+  if (who.error) {
+    document.querySelector('main').replaceChildren(h('p', { class: 'empty' }, who.error.message));
+    document.body.classList.remove('loading');
+    return new Promise(() => {}); // stop the page
   }
+  document.getElementById('logout').addEventListener('click', signOut);
 
-  sb.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT') location.replace('login.html');
-  });
-  document.getElementById('logout').addEventListener('click', () => sb.auth.signOut());
-
-  const members = await q(sb.from('members').select('email, name').order('name'));
+  const { email, members } = who;
   const names = new Map(members.map((m) => [m.email, m.name]));
-  const email = session.user.email.toLowerCase();
   const name = names.get(email);
   if (!name) {
     document.querySelector('main').replaceChildren(
@@ -87,7 +96,7 @@ export async function initShell() {
   document.getElementById('me-name').textContent = name;
   document.getElementById('me-initial').textContent = name.charAt(0).toUpperCase();
   document.body.classList.remove('loading');
-  return { user: session.user, members, nameOf: (e) => names.get(e?.toLowerCase()) ?? e };
+  return { user: { email }, members, nameOf: (e) => names.get(e?.toLowerCase()) ?? e };
 }
 
 /**
