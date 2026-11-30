@@ -47,6 +47,9 @@ Invite and password-reset emails still open in the browser, so finish those ther
 
 - **Bills** repeat monthly from the month they're added. Tick the box when one's paid; the app records who paid it.
   Edits and removals apply from the month you're viewing onward. Earlier months keep their history.
+- **Split a bill** when you each put money toward it: tap **Split** on the bill and enter what each of you paid
+  (say Ana $1,000 of the mortgage; Ryan's box fills in with the rest). Leave one blank if that part isn't paid yet.
+  The bill then shows what's left, and whoever ticks the box pays the remainder. "Who paid" counts each share.
 - **Income** can repeat monthly or count for one month only.
 - **Spending** covers everything that isn't a bill: groceries, eating out, gas, and so on.
   Tap **+ Groceries**, **+ Dining out**, **+ Gas** or **+ Household** and just enter the amount. The description is
@@ -56,7 +59,8 @@ Invite and password-reset emails still open in the browser, so finish those ther
 - **Left over** = income − bills − spending for the month.
 
 > **Updating from an earlier version?** Re-run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor
-> to add the `transfers` and wishlist tables. It's safe to re-run. Until then the Transfers card says so and everything else works.
+> to add the `transfers` and wishlist tables and split bills. It's safe to re-run. Until then the Transfers card and
+> **Split** say so and everything else works.
 
 ## Shopping
 

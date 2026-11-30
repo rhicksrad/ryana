@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261027201352';
-import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261027201352';
-import { initPhotos } from './photos.js?v=20261027201352';
+import { sb, q } from './client.js?v=20261129225125';
+import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261129225125';
+import { initPhotos } from './photos.js?v=20261129225125';
 
 const BILL_CATEGORIES = ['Mortgage', 'Utilities', 'Insurance', 'Transportation', 'Subscriptions',
   'Streaming & TV', 'Lawn care', 'Other'];
@@ -106,14 +106,19 @@ async function fetchMonth(m) {
     unlessMissing(inMonth('transfers', 'sent_on')),
     q(sb.from('expenses').select('description, category').order('created_at', { ascending: false }).limit(500)),
   ]);
-  const paid = new Map(payments.map((p) => [p.bill_id, p]));
+  // A bill can have a payment from each person (a split). It counts as paid once they add up to it.
+  const order = (email) => members.findIndex((mem) => mem.email === email);
+  const byBill = new Map();
+  for (const p of payments) byBill.set(p.bill_id, [...(byBill.get(p.bill_id) ?? []), p]);
   return {
     bills: bills
       .map((b) => {
-        const p = paid.get(b.id);
+        const paidBy = (byBill.get(b.id) ?? []).sort((x, y) => order(x.paid_by) - order(y.paid_by));
+        const paidCents = sum(paidBy, (p) => p.amount_cents);
+        const paid = paidBy.length > 0 && paidCents >= b.amount_cents;
         return {
-          ...b, category: renamed(b.category), paid_at: p?.paid_at ?? null, paid_amount_cents: p?.amount_cents ?? null,
-          paid_by: p?.paid_by ?? null, paid_by_name: p && nameOf(p.paid_by),
+          ...b, category: renamed(b.category), payments: paidBy, paid_cents: paidCents,
+          paid_at: paid ? paidBy.map((p) => p.paid_at).sort().at(-1) : null,
         };
       })
       .sort((a, b) => a.due_day - b.due_day || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
@@ -168,8 +173,10 @@ async function act(fn) {
 
 // ---------- Rendering ----------
 
-const billAmount = (b) => b.paid_amount_cents ?? b.amount_cents;
-const sum = (rows, f) => rows.reduce((total, r) => total + f(r), 0);
+const billAmount = (b) => b.amount_cents;
+/** What has gone toward a bill so far (all of it, or part while a split is waiting on the other person). */
+const billPaid = (b) => Math.min(b.paid_cents, b.amount_cents);
+function sum(rows, f) { return rows.reduce((total, r) => total + f(r), 0); }
 
 // The bills and spending lists start folded behind a "Show N …" bar; their totals stay visible.
 const folds = {
@@ -201,7 +208,7 @@ function render() {
   const paid = bills.filter((b) => b.paid_at);
   const incomeTotal = sum(income, (i) => i.amount_cents);
   const billsTotal = sum(bills, billAmount);
-  const unpaidTotal = billsTotal - sum(paid, billAmount);
+  const unpaidTotal = billsTotal - sum(bills, billPaid);
   const spendTotal = sum(expenses, (e) => e.amount_cents);
   const left = incomeTotal - billsTotal - spendTotal;
 
@@ -230,15 +237,16 @@ function render() {
   setFold('expenses', expenses.length);
   renderTransfers(transfers);
 
-  renderWhoPaid(paid, expenses, transfers);
+  renderWhoPaid(bills, expenses, transfers);
   renderCategories(bills, expenses);
 }
 
 const pct = (part, whole) => `${Math.round((part / whole) * 100)}%`;
 
-function renderWhoPaid(paidBills, expenses, transfers) {
+function renderWhoPaid(allBills, expenses, transfers) {
+  const payments = allBills.flatMap((b) => b.payments);
   const people = members.map((m) => {
-    const bills = sum(paidBills.filter((b) => b.paid_by === m.email), billAmount);
+    const bills = sum(payments.filter((p) => p.paid_by === m.email), (p) => p.amount_cents);
     const spent = sum(expenses.filter((e) => e.paid_by === m.email), (e) => e.amount_cents);
     const sent = sum(transfers.filter((t) => t.from_email === m.email), (t) => t.amount_cents);
     const got = sum(transfers.filter((t) => t.to_email === m.email), (t) => t.amount_cents);
@@ -310,36 +318,111 @@ function stat(label, value, sub, cls = '', tone = '') {
 const empty = (text) => h('li', { class: 'empty' }, text);
 
 
+const NEEDS_SCHEMA = 'To split bills, run the latest supabase/schema.sql in Supabase’s SQL Editor.';
+const MISSING_FUNCTION = new Set(['PGRST202', '42883']);
+
+/** Save what each person paid toward a bill this month: { email: cents }. 0 or left out = nothing. */
+async function savePayments(b, shares) {
+  try {
+    await q(sb.rpc('set_bill_payments', { p_bill_id: b.id, p_month: month, p_shares: shares }));
+  } catch (err) {
+    // 42P10: the function is there but the table still has its old one-payer key.
+    throw MISSING_FUNCTION.has(err.code) || err.code === '42P10' ? Object.assign(new Error(NEEDS_SCHEMA), { code: 'schema' }) : err;
+  }
+}
+
 // Clicking "Paid by X" hands the payment to the next person, for when the other one paid it.
 function switchPayer(b) {
-  const i = members.findIndex((m) => m.email === b.paid_by);
+  const i = members.findIndex((m) => m.email === b.payments[0].paid_by);
   const next = members[(i + 1) % members.length];
   act(() => q(sb.from('bill_payments').update({ paid_by: next.email }).eq('bill_id', b.id).eq('month', month)));
 }
 
+const paidLine = (b) => b.payments.map((p) => `${nameOf(p.paid_by)} ${money(p.amount_cents)}`).join(' · ');
+
 function billStatus(b) {
+  const shared = members.length > 1;
+  const split = shared && h('button', { class: 'tag switch', type: 'button',
+    title: 'Each of you can put some money toward this bill', onclick: () => splitForm(b) }, 'Split');
   if (b.paid_at) {
-    return members.length > 1
-      ? h('button', { class: 'tag paid switch', type: 'button', title: 'Click to change who paid', onclick: () => switchPayer(b) },
-          `Paid by ${b.paid_by_name ?? '?'} ⇄`)
-      : h('span', { class: 'tag paid' }, b.paid_by_name ? `Paid by ${b.paid_by_name}` : 'Paid');
+    if (b.payments.length > 1) {
+      return h('button', { class: 'tag paid switch', type: 'button', title: 'Click to change the split', onclick: () => splitForm(b) },
+        `Paid: ${paidLine(b)}`);
+    }
+    const name = nameOf(b.payments[0].paid_by);
+    return shared
+      ? [h('button', { class: 'tag paid switch', type: 'button', title: 'Click to change who paid', onclick: () => switchPayer(b) },
+          `Paid by ${name ?? '?'} ⇄`), split]
+      : h('span', { class: 'tag paid' }, name ? `Paid by ${name}` : 'Paid');
   }
+  const part = b.payments.length > 0 && h('button', { class: 'tag paid switch', type: 'button',
+    title: 'Click to change what each of you paid', onclick: () => splitForm(b) },
+    `${paidLine(b)} · ${money(b.amount_cents - b.paid_cents)} left`);
   const days = Math.round((dueDate(month, b.due_day) - today()) / 86_400_000);
-  if (days < 0) return h('span', { class: 'tag overdue' }, 'Overdue');
-  if (days <= 3) return h('span', { class: 'tag soon' }, days === 0 ? 'Due today' : `Due in ${days}d`);
-  return null;
+  const due = days < 0 ? h('span', { class: 'tag overdue' }, 'Overdue')
+    : days <= 3 ? h('span', { class: 'tag soon' }, days === 0 ? 'Due today' : `Due in ${days}d`)
+    : null;
+  return [due, part || split];
 }
 
+/** Ticking the box pays whatever is left as you; unticking clears everyone's payments. */
 function setPaid(b, paid) {
   return act(async () => {
     if (!paid) {
       return q(sb.from('bill_payments').delete().eq('bill_id', b.id).eq('month', month));
     }
+    const others = b.payments.filter((p) => p.paid_by !== me);
+    const shares = Object.fromEntries(others.map((p) => [p.paid_by, p.amount_cents]));
+    shares[me] = b.amount_cents - sum(others, (p) => p.amount_cents);
     try {
-      await q(sb.from('bill_payments').insert({ bill_id: b.id, month, amount_cents: b.amount_cents }));
+      await savePayments(b, shares);
     } catch (err) {
-      if (err.code !== '23505') throw err; // already marked paid by the other person
+      if (err.code !== 'schema' || b.payments.length) throw err;
+      // Before the schema update there is no split yet, so mark it paid the old way.
+      try {
+        await q(sb.from('bill_payments').insert({ bill_id: b.id, month, amount_cents: b.amount_cents }));
+      } catch (e) {
+        if (e.code !== '23505') throw e; // already marked paid by the other person
+      }
     }
+  });
+}
+
+/** Enter what each person paid toward one bill this month. */
+function splitForm(b) {
+  const field = (i) => `share_${i}`;
+  const mine = new Map(b.payments.map((p) => [p.paid_by, p.amount_cents]));
+  const cents = (value) => (value === '' ? 0 : toCents(value));
+  // With two people, typing one amount fills the other with the rest. Not while a part payment
+  // is waiting on the other person, and not once you've typed in both.
+  let autoRest = members.length === 2 && (!b.payments.length || !!b.paid_at);
+  const typed = new Set();
+  openForm({
+    title: `Split ${b.name}`,
+    hint: `${money(b.amount_cents)} for ${monthLabel(month)}. Enter what each of you paid`
+      + (autoRest ? '; type one amount and the other fills in with the rest.' : '.')
+      + ' Leave one blank if that part isn’t paid yet.',
+    fields: [{ row: members.map((m, i) => ({
+      name: field(i), label: `${m.name} paid ($)`, type: 'money', placeholder: '0.00',
+      value: mine.has(m.email) ? dollars(mine.get(m.email)) : '',
+    })) }],
+    onInput: (input, els) => {
+      const i = members.findIndex((_, n) => field(n) === input.name);
+      if (i < 0) return;
+      typed.add(i);
+      const other = 1 - i;
+      if (!autoRest || typed.has(other)) return;
+      let rest;
+      try { rest = b.amount_cents - cents(input.value.trim()); } catch { return; }
+      els[field(other)].value = rest > 0 ? dollars(rest) : '';
+    },
+    onSubmit: async (v) => {
+      const shares = Object.fromEntries(members.map((m, i) => [m.email, cents(v[field(i)])]));
+      const total = sum(Object.values(shares), (c) => c);
+      if (total > b.amount_cents) throw new Error(`That adds up to ${money(total)}, more than the ${money(b.amount_cents)} bill.`);
+      await savePayments(b, shares);
+      await load();
+    },
   });
 }
 

@@ -1,7 +1,7 @@
 // Photo banner for signed-in pages. Photos live in the private "photos" storage bucket
 // and are shown through short-lived signed links, so they're never public.
-import { sb, q } from './client.js?v=20261027201352';
-import { h, toast } from './shell.js?v=20261027201352';
+import { sb, q } from './client.js?v=20261129225125';
+import { h, toast } from './shell.js?v=20261129225125';
 
 const BUCKET = 'photos';
 const ROTATE_MS = 9000;
