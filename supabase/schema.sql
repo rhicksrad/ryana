@@ -47,14 +47,28 @@ create table if not exists public.bills (
   created_at   timestamptz not null default now()
 );
 
+-- What each person put toward a bill in a month: one row per person, so a bill can be split
+-- (say Ana $1,000 of the mortgage and Ryan the rest). The bill is paid once the rows add up to it.
 create table if not exists public.bill_payments (
   bill_id      bigint not null references public.bills (id) on delete cascade,
   month        text not null check (month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
   amount_cents integer not null check (amount_cents between 0 and 1000000000),
   paid_by      text not null default public.my_email(),
   paid_at      timestamptz not null default now(),
-  primary key (bill_id, month)
+  primary key (bill_id, month, paid_by)
 );
+
+-- Added with split bills: the key used to be (bill_id, month), which allowed only one payer.
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.bill_payments'::regclass and contype = 'p' and array_length(conkey, 1) = 2
+  ) then
+    alter table public.bill_payments drop constraint bill_payments_pkey;
+    alter table public.bill_payments add primary key (bill_id, month, paid_by);
+  end if;
+end $$;
 
 -- Recurring income has end_month null until removed; one-off income has start_month = end_month.
 create table if not exists public.income (
@@ -180,8 +194,43 @@ begin
     update bill_payments set bill_id = new_id where bill_id = p_id and month >= p_month;
   end if;
 
-  update bill_payments set amount_cents = p_amount_cents where bill_id = new_id and month >= p_month;
+  -- A bill one person paid in full follows the new amount. A split or part payment keeps what
+  -- each person actually put in.
+  update bill_payments p set amount_cents = p_amount_cents
+  where p.bill_id = new_id and p.month >= p_month and p.amount_cents = old.amount_cents
+    and not exists (select 1 from bill_payments o
+                    where o.bill_id = p.bill_id and o.month = p.month and o.paid_by <> p.paid_by);
   return new_id;
+end $$;
+
+-- Set what each person paid toward a bill for one month. p_shares is { "email": cents, … };
+-- anyone left out or at 0 has their payment removed. Together they can't exceed the bill.
+create or replace function public.set_bill_payments(p_bill_id bigint, p_month text, p_shares jsonb)
+returns void
+language plpgsql security invoker set search_path = public as $$
+declare
+  bill_cents integer;
+begin
+  -- Lock the bill so two people saving at once can't both land and overpay it.
+  select amount_cents into bill_cents from bills
+  where id = p_bill_id and start_month <= p_month and (end_month is null or end_month >= p_month)
+  for update;
+  if not found then raise exception 'Bill not found.'; end if;
+
+  if exists (select 1 from jsonb_each_text(p_shares) s
+             where s.value !~ '^\d{1,10}$' or not exists (select 1 from members m where m.email = s.key)) then
+    raise exception 'Please check the amounts and try again.';
+  end if;
+  if (select coalesce(sum(s.value::bigint), 0) from jsonb_each_text(p_shares) s) > bill_cents then
+    raise exception 'That adds up to more than the bill.';
+  end if;
+
+  delete from bill_payments
+  where bill_id = p_bill_id and month = p_month
+    and paid_by not in (select s.key from jsonb_each_text(p_shares) s where s.value::bigint > 0);
+  insert into bill_payments (bill_id, month, amount_cents, paid_by)
+  select p_bill_id, p_month, s.value::integer, s.key from jsonb_each_text(p_shares) s where s.value::bigint > 0
+  on conflict (bill_id, month, paid_by) do update set amount_cents = excluded.amount_cents;
 end $$;
 
 create or replace function public.remove_bill(p_id bigint, p_month text) returns void
@@ -245,10 +294,10 @@ begin
   end if;
 end $$;
 
-revoke execute on function public.save_bill, public.remove_bill, public.save_income, public.remove_income
-  from public, anon;
-grant execute on function public.save_bill, public.remove_bill, public.save_income, public.remove_income
-  to authenticated;
+revoke execute on function public.save_bill, public.remove_bill, public.save_income, public.remove_income,
+  public.set_bill_payments from public, anon;
+grant execute on function public.save_bill, public.remove_bill, public.save_income, public.remove_income,
+  public.set_bill_payments to authenticated;
 
 -- ============================================================
 -- Shopping lists and to-dos.
