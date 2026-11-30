@@ -1,0 +1,6 @@
+// Cloudflare hosting: serve the static site in docs/ as-is. Every push to main redeploys.
+{
+  "name": "ryana",
+  "compatibility_date": "2026-11-29",
+  "assets": { "directory": "./docs" }
+}
