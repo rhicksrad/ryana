@@ -1,7 +1,7 @@
 // Service worker: lets Ryana install as a home-screen app and open its pages offline.
 // Network first, so the app always runs the latest code when online; the cache is only a
-// fallback. Supabase requests (other origins) are never touched.
-const CACHE = 'ryana-v2';
+// fallback. The API (/api/…) and other origins are never touched or cached.
+const CACHE = 'ryana-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -14,7 +14,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== location.origin || /^\/(api|cdn-cgi)\//.test(url.pathname)) return;
   event.respondWith((async () => {
     try {
       // no-cache: always ask GitHub Pages whether the file changed, instead of trusting the

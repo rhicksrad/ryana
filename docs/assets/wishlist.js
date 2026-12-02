@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261129225125';
-import { h, toast, initShell, openForm, rowActions, live } from './shell.js?v=20261129225125';
-import { initPhotos } from './photos.js?v=20261129225125';
+import { sb, q } from './client.js?v=20261201195755';
+import { h, toast, initShell, openForm, rowActions, live } from './shell.js?v=20261201195755';
+import { initPhotos } from './photos.js?v=20261201195755';
 
 const VIEW_KEY = 'ryana.wishlistView';
 const OCCASIONS = [
@@ -85,9 +85,7 @@ async function load() {
     members = m; wishes = w; claims = c; together = ms[0] ?? null;
     render();
   } catch (err) {
-    toast(/relation|does not exist|schema cache/i.test(err.message)
-      ? 'The wishlist needs a database update: re-run supabase/schema.sql in Supabase.'
-      : err.message);
+    toast(err.message);
   }
 }
 

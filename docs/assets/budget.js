@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261129225125';
-import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261129225125';
-import { initPhotos } from './photos.js?v=20261129225125';
+import { sb, q } from './client.js?v=20261201195755';
+import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261201195755';
+import { initPhotos } from './photos.js?v=20261201195755';
 
 const BILL_CATEGORIES = ['Mortgage', 'Utilities', 'Insurance', 'Transportation', 'Subscriptions',
   'Streaming & TV', 'Lawn care', 'Other'];
@@ -86,11 +86,6 @@ let loadSeq = 0;
 // Each person keeps the same color everywhere: p1, p2 by their fixed position in `members`.
 const personClass = (email) => colorOf(members, email);
 
-// Transfers need the latest schema.sql; until it's run, the rest of the page still works.
-const MISSING_TABLE = new Set(['42P01', 'PGRST205']);
-const unlessMissing = (request) =>
-  q(request).catch((err) => { if (MISSING_TABLE.has(err.code)) return null; throw err; });
-
 async function fetchMonth(m) {
   const active = (table) =>
     sb.from(table).select('*').lte('start_month', m).or(`end_month.is.null,end_month.gte.${m}`);
@@ -103,7 +98,7 @@ async function fetchMonth(m) {
     q(sb.from('bill_payments').select('*').eq('month', m)),
     q(active('income')),
     q(inMonth('expenses', 'spent_on')),
-    unlessMissing(inMonth('transfers', 'sent_on')),
+    q(inMonth('transfers', 'sent_on')),
     q(sb.from('expenses').select('description, category').order('created_at', { ascending: false }).limit(500)),
   ]);
   // A bill can have a payment from each person (a split). It counts as paid once they add up to it.
@@ -126,7 +121,7 @@ async function fetchMonth(m) {
       .map((i) => ({ ...i, created_by_name: nameOf(i.created_by) }))
       .sort((a, b) => b.recurring - a.recurring || b.amount_cents - a.amount_cents),
     expenses: expenses.map((e) => ({ ...withNewCategory(e), paid_by_name: nameOf(e.paid_by) })),
-    transfers, // null until the transfers table exists
+    transfers,
     pastSpending: pastSpending(recent.map(withNewCategory)),
   };
 }
@@ -203,8 +198,7 @@ for (const id of Object.keys(folds)) {
 }
 
 function render() {
-  const { bills, income, expenses } = data;
-  const transfers = data.transfers ?? [];
+  const { bills, income, expenses, transfers } = data;
   const paid = bills.filter((b) => b.paid_at);
   const incomeTotal = sum(income, (i) => i.amount_cents);
   const billsTotal = sum(bills, billAmount);
@@ -283,7 +277,7 @@ function renderWhoPaid(allBills, expenses, transfers) {
     children.push(h('p', { class: 'settle' }, owed < 1
       ? `Even split: you’re square this month${after}.`
       : ['Even split: ', h('b', {}, under.name), ' would owe ', h('b', {}, over.name), ' ', h('b', {}, money(owed)), `${after}.`,
-        data.transfers && h('button', {
+        h('button', {
           class: 'link', type: 'button',
           onclick: () => transferForm(null, { from: under.email, to: over.email, amount: owed, sent_on: defaultDay(true) }),
         }, 'Record payment')]));
@@ -318,18 +312,8 @@ function stat(label, value, sub, cls = '', tone = '') {
 const empty = (text) => h('li', { class: 'empty' }, text);
 
 
-const NEEDS_SCHEMA = 'To split bills, run the latest supabase/schema.sql in Supabase’s SQL Editor.';
-const MISSING_FUNCTION = new Set(['PGRST202', '42883']);
-
 /** Save what each person paid toward a bill this month: { email: cents }. 0 or left out = nothing. */
-async function savePayments(b, shares) {
-  try {
-    await q(sb.rpc('set_bill_payments', { p_bill_id: b.id, p_month: month, p_shares: shares }));
-  } catch (err) {
-    // 42P10: the function is there but the table still has its old one-payer key.
-    throw MISSING_FUNCTION.has(err.code) || err.code === '42P10' ? Object.assign(new Error(NEEDS_SCHEMA), { code: 'schema' }) : err;
-  }
-}
+const savePayments = (b, shares) => q(sb.rpc('set_bill_payments', { p_bill_id: b.id, p_month: month, p_shares: shares }));
 
 // Clicking "Paid by X" hands the payment to the next person, for when the other one paid it.
 function switchPayer(b) {
@@ -374,17 +358,7 @@ function setPaid(b, paid) {
     const others = b.payments.filter((p) => p.paid_by !== me);
     const shares = Object.fromEntries(others.map((p) => [p.paid_by, p.amount_cents]));
     shares[me] = b.amount_cents - sum(others, (p) => p.amount_cents);
-    try {
-      await savePayments(b, shares);
-    } catch (err) {
-      if (err.code !== 'schema' || b.payments.length) throw err;
-      // Before the schema update there is no split yet, so mark it paid the old way.
-      try {
-        await q(sb.from('bill_payments').insert({ bill_id: b.id, month, amount_cents: b.amount_cents }));
-      } catch (e) {
-        if (e.code !== '23505') throw e; // already marked paid by the other person
-      }
-    }
+    await savePayments(b, shares);
   });
 }
 
@@ -483,10 +457,7 @@ function transferRow(t) {
 function renderTransfers(transfers) {
   // Transfers only make sense between two people.
   document.getElementById('transfers-card').classList.toggle('hidden', members.length < 2);
-  document.getElementById('add-transfer').disabled = !data.transfers;
-  document.getElementById('transfers').replaceChildren(...(!data.transfers
-    ? [empty('To turn on transfers, run the latest supabase/schema.sql in Supabase’s SQL Editor.')]
-    : transfers.length ? transfers.map(transferRow)
+  document.getElementById('transfers').replaceChildren(...(transfers.length ? transfers.map(transferRow)
     : [empty('No transfers this month. Record money one of you sent the other, like paying back your half.')]));
 }
 
