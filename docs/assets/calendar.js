@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261201194838';
-import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261201194838';
-import { initPhotos } from './photos.js?v=20261201194838';
+import { sb, q } from './client.js?v=20261201195755';
+import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261201195755';
+import { initPhotos } from './photos.js?v=20261201195755';
 
 // Family calendar: shared events plus each person's work, which comes from a weekly pattern
 // (e.g. Mon–Fri 7:30–4:30) or from their scheduling app's calendar link, synced by the database.
