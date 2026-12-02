@@ -1,5 +1,5 @@
 // Shared helpers for signed-in pages: sign-in gate, header, DOM building, toasts, form dialog.
-import { sb, q, api, seen, signOut } from './client.js?v=20261201194224';
+import { sb, q, api, seen, signOut } from './client.js?v=20261201194838';
 
 const PROPS = new Set(['checked', 'value', 'disabled', 'selected', 'innerHTML']);
 

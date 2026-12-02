@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261201194224';
-import { h, toast, initShell, openForm, rowActions, ICONS, live } from './shell.js?v=20261201194224';
-import { initPhotos } from './photos.js?v=20261201194224';
+import { sb, q } from './client.js?v=20261201194838';
+import { h, toast, initShell, openForm, rowActions, ICONS, live } from './shell.js?v=20261201194838';
+import { initPhotos } from './photos.js?v=20261201194838';
 
 const LIST_KEY = 'ryana.shoppingList';
 

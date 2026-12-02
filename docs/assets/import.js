@@ -1,7 +1,7 @@
 // One-time move from Supabase. Step 1 loads the exported tables (the server accepts this only
 // while its database is still empty); step 2 uploads the photos under their original names.
 // This page and import.html can be deleted once the move is done.
-import { api } from './client.js?v=20261201194224';
+import { api } from './client.js?v=20261201194838';
 
 /** Minimal CSV reader: quoted fields, doubled quotes, newlines inside quotes. */
 function parseCsv(text) {
@@ -29,11 +29,24 @@ dataForm.addEventListener('submit', async (e) => {
   button.disabled = true;
   dataStatus.textContent = 'Importing…';
   try {
-    const [header, ...rows] = parseCsv((await dataForm.file.files[0].text()).replace(/^﻿/, ''));
-    const t = header.indexOf('t'), r = header.indexOf('rows');
-    if (t < 0 || r < 0) throw new Error("That doesn't look like the Ryana export (expected columns t and rows).");
     const dump = {};
-    for (const row of rows) if (row[t]) dump[row[t]] = row[r] && row[r] !== 'null' && row[r] !== 'NULL' ? JSON.parse(row[r]) : [];
+    const keep = (table, rows) => {
+      if (typeof rows === 'string') rows = rows && rows.toLowerCase() !== 'null' ? JSON.parse(rows) : [];
+      if (table) dump[table] = rows ?? [];
+    };
+    const pasted = dataForm.pasted.value.trim();
+    if (pasted) {
+      // "Copy as JSON" gives [{ "t": "members", "rows": [...] }, …]
+      for (const row of JSON.parse(pasted)) keep(row.t, row.rows);
+    } else if (dataForm.file.files[0]) {
+      const [header, ...rows] = parseCsv((await dataForm.file.files[0].text()).replace(/^\uFEFF/, ''));
+      const t = header.indexOf('t'), r = header.indexOf('rows');
+      if (t < 0 || r < 0) throw new Error("That doesn't look like the Ryana export (expected columns t and rows).");
+      for (const row of rows) keep(row[t], row[r]);
+    } else {
+      throw new Error('Choose the export file or paste the export first.');
+    }
+    if (!dump.members) throw new Error("That doesn't look like the Ryana export (no members table in it).");
     const { data, error } = await api('import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dump) });
     if (error) throw new Error(error.message);
     const expected = (dump.photos ?? []).length;
