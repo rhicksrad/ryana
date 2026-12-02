@@ -1,7 +1,7 @@
 // One-time move from Supabase. Step 1 loads the exported tables (the server accepts this only
 // while its database is still empty); step 2 uploads the photos under their original names.
 // This page and import.html can be deleted once the move is done.
-import { api } from './client.js?v=20261129231807';
+import { api } from './client.js?v=20261201194224';
 
 /** Minimal CSV reader: quoted fields, doubled quotes, newlines inside quotes. */
 function parseCsv(text) {

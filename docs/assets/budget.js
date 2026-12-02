@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261129231807';
-import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261129231807';
-import { initPhotos } from './photos.js?v=20261129231807';
+import { sb, q } from './client.js?v=20261201194224';
+import { h, toast, initShell, openForm, rowActions, personClass as colorOf, live } from './shell.js?v=20261201194224';
+import { initPhotos } from './photos.js?v=20261201194224';
 
 const BILL_CATEGORIES = ['Mortgage', 'Utilities', 'Insurance', 'Transportation', 'Subscriptions',
   'Streaming & TV', 'Lawn care', 'Other'];

@@ -13,8 +13,8 @@
   "triggers": { "crons": ["7 * * * *"] },
   "vars": {
     // Cloudflare Access (Zero Trust): the team's sign-in domain and this application's audience tag.
-    // Until both are filled in, the API refuses every request.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // Neither is a secret. Without them the API refuses every request.
+    "ACCESS_TEAM_DOMAIN": "dawn-sea-696b.cloudflareaccess.com",
+    "ACCESS_AUD": "d779a96873d16d69b7285a37b1ce4b80dfb02d8075b37f9d50fb4e3063a098f7"
   }
 }
