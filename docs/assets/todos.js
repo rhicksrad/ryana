@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261201195755';
-import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261201195755';
-import { initPhotos } from './photos.js?v=20261201195755';
+import { sb, q } from './client.js?v=20261203211602';
+import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261203211602';
+import { initPhotos } from './photos.js?v=20261203211602';
 
 const FILTER_KEY = 'ryana.todoFilter';
 const DONE_SHOWN = 30;
