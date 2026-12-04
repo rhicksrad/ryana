@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261203211602';
-import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261203211602';
-import { initPhotos } from './photos.js?v=20261203211602';
+import { sb, q } from './client.js?v=20261203223854';
+import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261203223854';
+import { initPhotos } from './photos.js?v=20261203223854';
 
 // Family calendar: shared events plus each person's work, which comes from a weekly pattern
 // (e.g. Mon–Fri 7:30–4:30) or from their scheduling app's calendar link, synced by the database.
@@ -96,10 +96,12 @@ function holidayOn(day) {
   return null;
 }
 
-/** One-off special stretches (trips and the like), shown with the star on every day they cover. */
+/** One-off special stretches (trips and the like), shown with the star on every day they cover.
+ *  `off: true` means both of you are off work, so no work shows on those days. */
 const SPECIAL_DATES = [
-  { title: 'Ryan and Ana Vancouver', from: '2026-12-10', to: '2026-12-20' },
+  { title: 'Ryan and Ana Vancouver', from: '2026-12-10', to: '2026-12-20', off: true },
 ];
+const offWork = (day) => SPECIAL_DATES.some((s) => s.off && s.from <= day && day <= s.to);
 
 /** Holidays, birthdays, anniversaries and special stretches falling on a day. */
 function specialsOn(day) {
@@ -109,7 +111,8 @@ function specialsOn(day) {
   if (holiday) items.push({ title: holiday, who: null });
   for (const s of SPECIAL_DATES) {
     if (s.from <= day && day <= s.to) {
-      items.push({ title: s.title, who: null, from: s.from, when: s.to === s.from ? 'All day' : `All day · ${shortDay(s.from)} – ${shortDay(s.to)}` });
+      const range = s.to === s.from ? 'All day' : `All day · ${shortDay(s.from)} – ${shortDay(s.to)}`;
+      items.push({ title: s.title, who: null, from: s.from, when: s.off ? `${range} · both off work` : range });
     }
   }
   for (const b of birthdays) if (b.birthday === md) items.push({ title: `${b.name}'s birthday`, who: b.email });
@@ -136,6 +139,7 @@ function itemsOn(day) {
     items.push({ kind: 'event', key: `e${e.id}`, title: e.title, who: e.who, start: e.start_time, end: e.end_time, row: e,
       when: e.start_time ? span(e.start_time, e.end_time) : e.end_day && e.end_day !== e.day ? `All day · until ${shortDay(e.end_day)}` : 'All day' });
   }
+  if (offWork(day)) return items.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '') || a.kind.localeCompare(b.kind));
   for (const s of shifts) {
     // Timed shifts show on the day they start (a night shift isn't two shifts); all-day ones on every day.
     if (s.start_time ? s.day !== day : !covers(s, day)) continue;

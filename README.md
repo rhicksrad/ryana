@@ -67,7 +67,7 @@ The installed app keeps its own sign-in, separate from the browser, so sign in o
 - **Special days show up too:** the big six holidays (New Year's, Memorial Day, July 4th, Labor Day, Thanksgiving,
   Christmas), both birthdays, and your anniversaries (monthly, if you celebrate them) from the Wishlist's **Edit dates**.
   One-off stretches like trips live in `SPECIAL_DATES` at the top of the holiday code in
-  [`docs/assets/calendar.js`](docs/assets/calendar.js) (Ryan and Ana Vancouver, Dec 10–20, 2026).
+  [`docs/assets/calendar.js`](docs/assets/calendar.js) (Ryan and Ana Vancouver, Dec 10–20, 2026). Add `off: true` to one and no work shows on those days.
 - Ana's shifts come from **PEVS**: her Teamup schedule, read through the PEVS Worker
   (`pevs.hicksrch.workers.dev`, sub-calendar "Ana Aghili"), synced the same way.
 
