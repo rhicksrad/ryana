@@ -1,6 +1,6 @@
-import { sb, q } from './client.js?v=20261201195755';
-import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261201195755';
-import { initPhotos } from './photos.js?v=20261201195755';
+import { sb, q } from './client.js?v=20261203211602';
+import { h, toast, initShell, openForm, rowActions, personClass, live } from './shell.js?v=20261203211602';
+import { initPhotos } from './photos.js?v=20261203211602';
 
 // Family calendar: shared events plus each person's work, which comes from a weekly pattern
 // (e.g. Mon–Fri 7:30–4:30) or from their scheduling app's calendar link, synced by the database.
@@ -96,12 +96,22 @@ function holidayOn(day) {
   return null;
 }
 
-/** Holidays, birthdays and anniversaries falling on a day. */
+/** One-off special stretches (trips and the like), shown with the star on every day they cover. */
+const SPECIAL_DATES = [
+  { title: 'Ryan and Ana Vancouver', from: '2026-12-10', to: '2026-12-20' },
+];
+
+/** Holidays, birthdays, anniversaries and special stretches falling on a day. */
 function specialsOn(day) {
   const items = [];
   const md = day.slice(5);
   const holiday = holidayOn(day);
   if (holiday) items.push({ title: holiday, who: null });
+  for (const s of SPECIAL_DATES) {
+    if (s.from <= day && day <= s.to) {
+      items.push({ title: s.title, who: null, from: s.from, when: s.to === s.from ? 'All day' : `All day · ${shortDay(s.from)} – ${shortDay(s.to)}` });
+    }
+  }
   for (const b of birthdays) if (b.birthday === md) items.push({ title: `${b.name}'s birthday`, who: b.email });
   if (together && day > together.on_date) {
     const [y, m, d] = together.on_date.split('-').map(Number);
@@ -113,7 +123,7 @@ function specialsOn(day) {
       items.push({ title: n % 12 ? `${n} months together` : `${n / 12}-year anniversary`, who: null });
     }
   }
-  return items.map((i) => ({ ...i, kind: 'special', key: `x${i.title}${day}`, when: 'All day' }));
+  return items.map((i) => ({ when: 'All day', ...i, kind: 'special', key: `x${i.title}${day}` }));
 }
 
 const covers = (row, day) => row.day <= day && day <= (row.end_day ?? row.day);
@@ -209,7 +219,9 @@ function renderSoon() {
   const rows = [];
   for (let day = today(), n = 0; n < SOON_DAYS; day = addDays(day, 1), n++) {
     for (const item of itemsOn(day)) {
-      if (item.kind === 'special' || (item.kind === 'event' && (item.row.day === day || n === 0))) rows.push(itemRow(item, day));
+      // Multi-day items show once: on their first day, or today if already under way.
+      const first = item.kind === 'special' ? (item.from ?? day) : item.row?.day;
+      if ((item.kind === 'special' || item.kind === 'event') && (first === day || n === 0)) rows.push(itemRow(item, day));
     }
   }
   document.getElementById('soon').replaceChildren(...(rows.length ? rows
